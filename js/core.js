@@ -240,6 +240,57 @@
     }
   };
 
+  // Installable app: register the service worker and show a one-time "add to home screen" hint.
+  const app = {
+    HINT_KEY: 'nr-install-hint-dismissed',
+    standalone() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    },
+    ios() {
+      return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    },
+    dismissed() { try { return localStorage.getItem(app.HINT_KEY) === '1'; } catch (e) { return true; } },
+    // Only on the home page and dashboard, so it never gets in the way of signing in or booking.
+    hintPage() { return /(^|\/)(index\.html|dashboard\.html)?$/.test(location.pathname); },
+    register() {
+      if (!('serviceWorker' in navigator)) return;
+      if (location.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    },
+    hint(deferred) {
+      if (app.standalone() || app.dismissed() || !app.hintPage() || document.querySelector('.install-hint')) return;
+      const shareIcon = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="vertical-align:-3px"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const box = document.createElement('div');
+      box.className = 'install-hint';
+      box.setAttribute('role', 'status');
+      box.innerHTML = deferred
+        ? `<img src="icons/icon-192.png" alt=""><p><strong>Get the NextRung app</strong>Open your sessions in one tap from your home screen.</p>
+           <button class="btn sm" type="button" data-install>Install</button>
+           <button class="install-close" type="button" aria-label="Close">×</button>`
+        : `<img src="icons/icon-192.png" alt=""><p><strong>Add NextRung to your home screen</strong>Tap ${shareIcon} Share, then <b>Add to Home Screen</b>.</p>
+           <button class="install-close" type="button" aria-label="Close">×</button>`;
+      const close = () => { try { localStorage.setItem(app.HINT_KEY, '1'); } catch (e) {} box.remove(); };
+      box.querySelector('.install-close').addEventListener('click', close);
+      const btn = box.querySelector('[data-install]');
+      if (btn) btn.addEventListener('click', async () => {
+        deferred.prompt();
+        try { await deferred.userChoice; } catch (e) {}
+        close();
+      });
+      document.body.appendChild(box);
+    }
+  };
+  NR.app = app;
+  app.register();
+  // Chrome and Edge on Android and desktop offer their own install prompt.
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); app.hint(e); });
+  window.addEventListener('appinstalled', () => document.querySelector('.install-hint')?.remove());
+
   window.NR = NR;
-  document.addEventListener('DOMContentLoaded', () => { NR.menu(); NR.contact(); NR.header().catch(() => {}); });
+  document.addEventListener('DOMContentLoaded', () => {
+    NR.menu(); NR.contact(); NR.header().catch(() => {});
+    // iPhone and iPad have no install prompt, so explain the Share menu instead.
+    if (app.ios()) setTimeout(() => app.hint(null), 1500);
+  });
 })();
