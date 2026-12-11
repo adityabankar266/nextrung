@@ -34,9 +34,26 @@ guides.html       guide directory, guide profile and booking
 dashboard.html    learner, guide and admin dashboards
 css/              site.css (brand styles), app.css (app pages)
 js/config.js      your Supabase URL and anon key
-js/core.js        shared helpers
+js/core.js        shared helpers (also registers the app and shows the install hint)
+manifest.webmanifest, sw.js, offline.html, icons/   install as an app (see below)
 supabase/         schema.sql, reset.sql, tests/
 ```
+
+## Install as an app (iPhone and Android)
+
+The site is a Progressive Web App (PWA): people can add it to their home screen and it opens full-screen with its own icon, like a native app. No App Store needed.
+
+- **iPhone / iPad:** open the site in Safari → Share → **Add to Home Screen**. The home page and dashboard show a one-time hint explaining this.
+- **Android / desktop Chrome or Edge:** an **Install** button appears in the same hint, or use the browser menu → Install app.
+
+The app opens on the dashboard (signed-out users go to sign in). Shortcuts on Android: Dashboard, Find a guide, Practice questions.
+
+How it works:
+- `manifest.webmanifest`: app name, icons, colours, start page.
+- `sw.js`: the service worker. It loads pages network-first, so people always get the latest version, and keeps a copy for when the connection drops (then `offline.html` is shown). Supabase calls, the Supabase script and fonts are never cached, so data and sign-in always come live.
+- When you add or rename a page, add it to the `SHELL` list in `sw.js` and bump `VERSION`.
+
+On iPhone, the home-screen app keeps its own sign-in, separate from Safari. People sign in once inside the app. Email links (confirm email, reset password) open in Safari, so after confirming they return to the app and sign in there.
 
 ## Setup (one time)
 
@@ -76,6 +93,7 @@ Browser checks (uses a stand-in for Supabase, needs Playwright):
 
 ```bash
 python3 tests/ui_check.py
+python3 tests/pwa_check.py   # install-as-app checks: manifest, icons, offline page, install hint
 ```
 
 ## Testing the database
